@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectCollection;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -28,6 +28,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private string _statusText = "Ready";
+
+    [ObservableProperty]
+    private bool _isDryRun = false;
 
     [ObservableProperty]
     private string _fileInfoText = "0 files loaded";
@@ -86,6 +89,8 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand DocumentationCommand { get; private set; }
     public IRelayCommand AboutCommand { get; private set; }
 
+    public IRelayCommand DryRunCommand { get; private set; }
+
     public MainViewModel()
     {
         _ruleEngine = new RuleEngine();
@@ -125,6 +130,8 @@ public partial class MainViewModel : ObservableObject
 
         DocumentationCommand = new RelayCommand(ShowDocumentation);
         AboutCommand = new RelayCommand(ShowAbout);
+
+        DryRunCommand = new RelayCommand(ToggleDryRun);
     }
 
     [RelayCommand]
@@ -224,6 +231,13 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ToggleDryRun()
+    {
+        IsDryRun = !IsDryRun;
+        StatusText = IsDryRun ? "Dry run mode enabled" : "Dry run mode disabled";
+    }
+
+    [RelayCommand]
     private void PreviewChangesAsync()
     {
         StatusText = "Preview changes initiated";
@@ -308,12 +322,14 @@ public partial class MainViewModel : ObservableObject
             return;
 
         var files = FileEntries.Select(f => f.FileEntry).ToList();
-        var results = await _renameEngine.ExecuteAsync(files);
+        var results = IsDryRun
+            ? await new DryRunEngine(_undoManager, _collisionDetector).ExecuteAsync(files)
+            : await _renameEngine.ExecuteAsync(files);
 
         var errors = results.Count(r => r.Status == RenameStatus.Error);
         var warnings = results.Count(r => r.Status == RenameStatus.Warning);
 
-        StatusText = $"Rename complete: {results.Count - errors - warnings} OK, {warnings} warnings, {errors} errors";
+        StatusText = $"{(IsDryRun ? "Dry run" : "Rename")} complete: {results.Count - errors - warnings} OK, {warnings} warnings, {errors} errors";
         CanUndo = _undoManager.CanUndo();
     }
 
