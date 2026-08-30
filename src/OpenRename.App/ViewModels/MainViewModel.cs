@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.ObjectCollection;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -50,6 +50,42 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private ObservableCollection<RuleViewModel> _rules = new();
 
+    [ObservableProperty]
+    private bool _showToolbar = true;
+
+    [ObservableProperty]
+    private bool _showStatusBar = true;
+
+    [ObservableProperty]
+    private bool _isFullScreen;
+
+    public IRelayCommand NewCommand { get; private set; }
+    public IRelayCommand OpenCommand { get; private set; }
+    public IRelayCommand SaveCommand { get; private set; }
+    public IRelayCommand ExitCommand { get; private set; }
+
+    public IRelayCommand UndoCommand { get; private set; }
+    public IRelayCommand RedoCommand { get; private set; }
+    public IRelayCommand CutCommand { get; private set; }
+    public IRelayCommand CopyCommand { get; private set; }
+    public IRelayCommand PasteCommand { get; private set; }
+    public IRelayCommand SelectAllCommand { get; private set; }
+
+    public IRelayCommand ShowToolbarCommand { get; private set; }
+    public IRelayCommand ShowStatusBarCommand { get; private set; }
+    public IRelayCommand IsFullScreenCommand { get; private set; }
+
+    public IRelayCommand ApplyRulesCommand { get; private set; }
+    public IRelayCommand PreviewChangesCommand { get; private set; }
+    public IRelayCommand ResetPreviewCommand { get; private set; }
+
+    public IRelayCommand OptionsCommand { get; private set; }
+    public IRelayCommand PreferencesCommand { get; private set; }
+    public IRelayCommand ExtensionsCommand { get; private set; }
+
+    public IRelayCommand DocumentationCommand { get; private set; }
+    public IRelayCommand AboutCommand { get; private set; }
+
     public MainViewModel()
     {
         _ruleEngine = new RuleEngine();
@@ -61,6 +97,41 @@ public partial class MainViewModel : ObservableObject
         _presetService = new PresetService();
 
         CanUndo = _undoManager.CanUndo();
+
+        // Initialize commands
+        NewCommand = new RelayCommand(NewSessionAsync);
+        OpenCommand = new RelayCommand(OpenFolderAsync);
+        SaveCommand = new RelayCommand(SaveSessionAsync);
+        ExitCommand = new RelayCommand(ExitAsync);
+
+        UndoCommand = new RelayCommand(UndoAsync);
+        RedoCommand = new RelayCommand(RedoAsync);
+        CutCommand = new RelayCommand(CutAsync);
+        CopyCommand = new RelayCommand(CopyAsync);
+        PasteCommand = new RelayCommand(PasteAsync);
+        SelectAllCommand = new RelayCommand(SelectAllAsync);
+
+        ShowToolbarCommand = new RelayCommand(ToggleToolbar);
+        ShowStatusBarCommand = new RelayCommand(ToggleStatusBar);
+        IsFullScreenCommand = new RelayCommand(ToggleFullScreen);
+
+        ApplyRulesCommand = new RelayCommand(ApplyRules);
+        PreviewChangesCommand = new RelayCommand(PreviewChangesAsync);
+        ResetPreviewCommand = new RelayCommand(ResetPreview);
+
+        OptionsCommand = new RelayCommand(ShowOptions);
+        PreferencesCommand = new RelayCommand(ShowPreferences);
+        ExtensionsCommand = new RelayCommand(ShowExtensions);
+
+        DocumentationCommand = new RelayCommand(ShowDocumentation);
+        AboutCommand = new RelayCommand(ShowAbout);
+    }
+
+    [RelayCommand]
+    private async Task NewSessionAsync()
+    {
+        StatusText = "New session initiated";
+        await Task.CompletedTask;
     }
 
     [RelayCommand]
@@ -69,9 +140,129 @@ public partial class MainViewModel : ObservableObject
         // In a real app, we'd use a folder picker dialog
         // For now, use a simple input
         StatusText = "Selecting folder...";
-        
+
         // Placeholder - would use Avalonia folder dialog
         await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task SaveSessionAsync()
+    {
+        StatusText = "Saving session...";
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task ExitAsync()
+    {
+        StatusText = "Exiting application...";
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task UndoAsync()
+    {
+        var record = await _undoManager.UndoAsync();
+        if (record != null)
+        {
+            StatusText = $"Undone: {record.Description}";
+            CanUndo = _undoManager.CanUndo();
+            LoadDirectory(_currentDirectory);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RedoAsync()
+    {
+        StatusText = "Redo action initiated";
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void CutAsync()
+    {
+        StatusText = "Cut action initiated";
+    }
+
+    [RelayCommand]
+    private void CopyAsync()
+    {
+        StatusText = "Copy action initiated";
+    }
+
+    [RelayCommand]
+    private void PasteAsync()
+    {
+        StatusText = "Paste action initiated";
+    }
+
+    [RelayCommand]
+    private void SelectAllAsync()
+    {
+        StatusText = "Select all action initiated";
+    }
+
+    [RelayCommand]
+    private void ToggleToolbar()
+    {
+        ShowToolbar = !ShowToolbar;
+        StatusText = ShowToolbar ? "Toolbar shown" : "Toolbar hidden";
+    }
+
+    [RelayCommand]
+    private void ToggleStatusBar()
+    {
+        ShowStatusBar = !ShowStatusBar;
+        StatusText = ShowStatusBar ? "Status bar shown" : "Status bar hidden";
+    }
+
+    [RelayCommand]
+    private void ToggleFullScreen()
+    {
+        IsFullScreen = !IsFullScreen;
+        StatusText = IsFullScreen ? "Full screen mode enabled" : "Full screen mode disabled";
+    }
+
+    [RelayCommand]
+    private void PreviewChangesAsync()
+    {
+        StatusText = "Preview changes initiated";
+    }
+
+    [RelayCommand]
+    private void ResetPreview()
+    {
+        StatusText = "Preview reset";
+    }
+
+    [RelayCommand]
+    private void ShowOptions()
+    {
+        StatusText = "Options dialog shown";
+    }
+
+    [RelayCommand]
+    private void ShowPreferences()
+    {
+        StatusText = "Preferences dialog shown";
+    }
+
+    [RelayCommand]
+    private void ShowExtensions()
+    {
+        StatusText = "Extensions dialog shown";
+    }
+
+    [RelayCommand]
+    private void ShowDocumentation()
+    {
+        StatusText = "Documentation opened";
+    }
+
+    [RelayCommand]
+    private void ShowAbout()
+    {
+        StatusText = "About dialog shown";
     }
 
     public void LoadDirectory(string path)
@@ -90,7 +281,7 @@ public partial class MainViewModel : ObservableObject
 
         FileInfoText = $"{FileEntries.Count} files loaded";
         StatusText = $"Loaded {FileEntries.Count} files from {Path.GetFileName(path)}";
-        
+
         ApplyRulesToAll();
     }
 
@@ -127,15 +318,19 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task UndoAsync()
+    private async Task GenerateTextListingAsync()
     {
-        var record = await _undoManager.UndoAsync();
-        if (record != null)
-        {
-            StatusText = $"Undone: {record.Description}";
-            CanUndo = _undoManager.CanUndo();
-            LoadDirectory(_currentDirectory);
-        }
+        if (string.IsNullOrEmpty(_currentDirectory) || !FileEntries.Any())
+            return;
+
+        var content = _fileSystemService.GenerateTextListing(
+            FileEntries.Select(f => f.FileEntry).ToList(),
+            TextListingFormat.FilenamesOnly);
+
+        var tempPath = Path.Combine(Path.GetTempPath(), "openrename_listing.txt");
+        await _fileSystemService.SaveTextListingAsync(tempPath, content);
+
+        StatusText = $"Text listing saved to: {tempPath}";
     }
 
     [RelayCommand]
@@ -176,21 +371,5 @@ public partial class MainViewModel : ObservableObject
             Rules.Move(index, index + 1);
             ApplyRulesToAll();
         }
-    }
-
-    [RelayCommand]
-    private async Task GenerateTextListingAsync()
-    {
-        if (string.IsNullOrEmpty(_currentDirectory) || !FileEntries.Any())
-            return;
-
-        var content = _fileSystemService.GenerateTextListing(
-            FileEntries.Select(f => f.FileEntry).ToList(),
-            TextListingFormat.FilenamesOnly);
-
-        var tempPath = Path.Combine(Path.GetTempPath(), "openrename_listing.txt");
-        await _fileSystemService.SaveTextListingAsync(tempPath, content);
-
-        StatusText = $"Text listing saved to: {tempPath}";
     }
 }
