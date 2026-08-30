@@ -21,7 +21,6 @@ public class DryRunEngine
         List<FileEntry> files,
         CancellationToken cancellationToken = default)
     {
-        var results = new List<RenameResult>();
         var selectedFiles = files.Where(f => f.IsSelected && f.OriginalName != f.ProposedName).ToList();
 
         // Pre-flight collision check using the existing CollisionDetector
@@ -38,6 +37,7 @@ public class DryRunEngine
             Timestamp = DateTime.UtcNow
         };
 
+        var results = new List<RenameResult>();
         int completed = 0;
         foreach (var file in selectedFiles)
         {
@@ -55,7 +55,9 @@ public class DryRunEngine
                     OriginalHash = string.Empty // Not calculated in dry-run
                 });
 
-                results.Add(RenameResult.Ok(file));
+                // Use the collision result for this file if it exists, otherwise Ok
+                var collisionResult = collisionResults.FirstOrDefault(r => r.File.OriginalPath == file.OriginalPath);
+                results.Add(collisionResult ?? RenameResult.Ok(file));
             }
             catch (Exception ex)
             {

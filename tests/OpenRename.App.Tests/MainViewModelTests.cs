@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using OpenRename.App.ViewModels;
+using OpenRename.Core.Models;
 using Xunit;
 
 namespace OpenRename.App.Tests;
@@ -44,6 +45,9 @@ public class MainViewModelTests
         // Help Menu Commands
         Assert.NotNull(viewModel.DocumentationCommand);
         Assert.NotNull(viewModel.AboutCommand);
+
+        // Dry Run Command
+        Assert.NotNull(viewModel.DryRunCommand);
     }
 
     [Fact]
@@ -79,5 +83,46 @@ public class MainViewModelTests
 
         Assert.NotThrows(() => viewModel.DocumentationCommand.Execute(null));
         Assert.NotThrows(() => viewModel.AboutCommand.Execute(null));
+
+        Assert.NotThrows(() => viewModel.DryRunCommand.Execute(null));
+    }
+
+    [Fact]
+    public void MainViewModel_DryRunCommand_Toggles_IsDryRunProperty()
+    {
+        // Arrange
+        var viewModel = new MainViewModel();
+        Assert.False(viewModel.IsDryRun);
+
+        // Act
+        viewModel.DryRunCommand.Execute(null);
+
+        // Assert
+        Assert.True(viewModel.IsDryRun);
+
+        // Act again
+        viewModel.DryRunCommand.Execute(null);
+
+        // Assert
+        Assert.False(viewModel.IsDryRun);
+    }
+
+    [Fact]
+    public void MainViewModel_DryRunCommand_Updates_StatusText()
+    {
+        // Arrange
+        var viewModel = new MainViewModel();
+
+        // Act
+        viewModel.DryRunCommand.Execute(null);
+
+        // Assert
+        Assert.Contains("Dry run mode enabled", viewModel.StatusText);
+
+        // Act again
+        viewModel.DryRunCommand.Execute(null);
+
+        // Assert
+        Assert.Contains("Dry run mode disabled", viewModel.StatusText);
     }
 }

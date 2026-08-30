@@ -62,35 +62,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isFullScreen;
 
-    public IRelayCommand NewCommand { get; private set; }
-    public IRelayCommand OpenCommand { get; private set; }
-    public IRelayCommand SaveCommand { get; private set; }
-    public IRelayCommand ExitCommand { get; private set; }
-
-    public IRelayCommand UndoCommand { get; private set; }
-    public IRelayCommand RedoCommand { get; private set; }
-    public IRelayCommand CutCommand { get; private set; }
-    public IRelayCommand CopyCommand { get; private set; }
-    public IRelayCommand PasteCommand { get; private set; }
-    public IRelayCommand SelectAllCommand { get; private set; }
-
-    public IRelayCommand ShowToolbarCommand { get; private set; }
-    public IRelayCommand ShowStatusBarCommand { get; private set; }
-    public IRelayCommand IsFullScreenCommand { get; private set; }
-
-    public IRelayCommand ApplyRulesCommand { get; private set; }
-    public IRelayCommand PreviewChangesCommand { get; private set; }
-    public IRelayCommand ResetPreviewCommand { get; private set; }
-
-    public IRelayCommand OptionsCommand { get; private set; }
-    public IRelayCommand PreferencesCommand { get; private set; }
-    public IRelayCommand ExtensionsCommand { get; private set; }
-
-    public IRelayCommand DocumentationCommand { get; private set; }
-    public IRelayCommand AboutCommand { get; private set; }
-
-    public IRelayCommand DryRunCommand { get; private set; }
-
     public MainViewModel()
     {
         _ruleEngine = new RuleEngine();
@@ -102,36 +73,6 @@ public partial class MainViewModel : ObservableObject
         _presetService = new PresetService();
 
         CanUndo = _undoManager.CanUndo();
-
-        // Initialize commands
-        NewCommand = new RelayCommand(NewSessionAsync);
-        OpenCommand = new RelayCommand(OpenFolderAsync);
-        SaveCommand = new RelayCommand(SaveSessionAsync);
-        ExitCommand = new RelayCommand(ExitAsync);
-
-        UndoCommand = new RelayCommand(UndoAsync);
-        RedoCommand = new RelayCommand(RedoAsync);
-        CutCommand = new RelayCommand(CutAsync);
-        CopyCommand = new RelayCommand(CopyAsync);
-        PasteCommand = new RelayCommand(PasteAsync);
-        SelectAllCommand = new RelayCommand(SelectAllAsync);
-
-        ShowToolbarCommand = new RelayCommand(ToggleToolbar);
-        ShowStatusBarCommand = new RelayCommand(ToggleStatusBar);
-        IsFullScreenCommand = new RelayCommand(ToggleFullScreen);
-
-        ApplyRulesCommand = new RelayCommand(ApplyRules);
-        PreviewChangesCommand = new RelayCommand(PreviewChangesAsync);
-        ResetPreviewCommand = new RelayCommand(ResetPreview);
-
-        OptionsCommand = new RelayCommand(ShowOptions);
-        PreferencesCommand = new RelayCommand(ShowPreferences);
-        ExtensionsCommand = new RelayCommand(ShowExtensions);
-
-        DocumentationCommand = new RelayCommand(ShowDocumentation);
-        AboutCommand = new RelayCommand(ShowAbout);
-
-        DryRunCommand = new RelayCommand(ToggleDryRun);
     }
 
     [RelayCommand]
@@ -231,13 +172,6 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleDryRun()
-    {
-        IsDryRun = !IsDryRun;
-        StatusText = IsDryRun ? "Dry run mode enabled" : "Dry run mode disabled";
-    }
-
-    [RelayCommand]
     private void PreviewChangesAsync()
     {
         StatusText = "Preview changes initiated";
@@ -277,6 +211,13 @@ public partial class MainViewModel : ObservableObject
     private void ShowAbout()
     {
         StatusText = "About dialog shown";
+    }
+
+    [RelayCommand]
+    private void ToggleDryRun()
+    {
+        IsDryRun = !IsDryRun;
+        StatusText = IsDryRun ? "Dry run mode enabled" : "Dry run mode disabled";
     }
 
     public void LoadDirectory(string path)
@@ -355,6 +296,7 @@ public partial class MainViewModel : ObservableObject
         var rule = new FindAndReplaceRule();
         _ruleEngine.AddRule(rule);
         Rules.Add(new RuleViewModel(rule));
+        ApplyRulesToAll();
     }
 
     [RelayCommand]
