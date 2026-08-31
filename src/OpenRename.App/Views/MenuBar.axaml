@@ -2,7 +2,53 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="using:Avalonia.Controls"
              mc:Ignorable="d"
-             d:DesignWidth="400" d:DesignHeight="40">
-  <Button Content="Test" />
+             d:DesignWidth="800" d:DesignHeight="25">
+  <controls:Menu>
+    <controls:MenuItem Header="_File">
+      <controls:MenuItem Header="_New" Command="{Binding NewCommand}" />
+      <controls:MenuItem Header="_Open" Command="{Binding OpenCommand}" />
+      <controls:MenuItem Header="Export _Change Log..." Command="{Binding ExportChangeLog}" />
+      <controls:MenuItem Header="Export _File List..." Command="{Binding ExportFileListAsync}" />
+      <controls:Separator />
+      <controls:MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
+    </controls:MenuItem>
+
+    <controls:MenuItem Header="_Edit">
+      <controls:MenuItem Header="_Undo" Command="{Binding UndoCommand}" />
+      <controls:MenuItem Header="_Redo" Command="{Binding RedoCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="Cu_t" Command="{Binding CutCommand}" />
+      <controls:MenuItem Header="_Copy" Command="{Binding CopyCommand}" />
+      <controls:MenuItem Header="_Paste" Command="{Binding PasteCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="Select _All" Command="{Binding SelectAllCommand}" />
+    </controls:MenuItem>
+
+    <controls:MenuItem Header="_View">
+      <controls:MenuItem Header="_Toolbar" IsCheckable="True" Command="{Binding ToggleToolbarCommand}" />
+      <controls:MenuItem Header="_Status Bar" IsCheckable="True" Command="{Binding ToggleStatusBarCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="_Full Screen" IsCheckable="True" Command="{Binding ToggleFullScreenCommand}" />
+    </controls:MenuItem>
+
+    <controls:MenuItem Header="_Action">
+      <controls:MenuItem Header="_Apply Rules" Command="{Binding ApplyRulesCommand}" />
+      <controls:MenuItem Header="_Preview Changes" Command="{Binding PreviewChangesCommand}" />
+      <controls:MenuItem Header="_Reset Preview" Command="{Binding ResetPreviewCommand}" />
+    </controls:MenuItem>
+
+    <controls:MenuItem Header="_Tools">
+      <controls:MenuItem Header="_Options" Command="{Binding OptionsCommand}" />
+      <controls:MenuItem Header="_Preferences" Command="{Binding PreferencesCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="_Extensions" Command="{Binding ExtensionsCommand}" />
+    </controls:MenuItem>
+
+    <controls:MenuItem Header="_Help">
+      <controls:MenuItem Header="_Documentation" Command="{Binding DocumentationCommand}" />
+      <controls:MenuItem Header="_About" Command="{Binding AboutCommand}" />
+    </controls:MenuItem>
+  </controls:Menu>
 </UserControl>

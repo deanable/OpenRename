@@ -11,6 +11,9 @@ using OpenRename.Core.Metadata;
 using OpenRename.Core.Models;
 using OpenRename.Core.Rules;
 using OpenRename.Core.Services;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia;
 
 namespace OpenRename.App.ViewModels;
 
@@ -23,6 +26,8 @@ public partial class MainViewModel : ObservableObject
     private readonly FileSystemService _fileSystemService;
     private readonly MetadataExtractorService _metadataService;
     private readonly PresetService _presetService;
+    private readonly SessionManager _sessionManager;
+    private readonly ExportService _exportService;
 
     private string _currentDirectory = string.Empty;
 
@@ -71,6 +76,8 @@ public partial class MainViewModel : ObservableObject
         _fileSystemService = new FileSystemService();
         _metadataService = new MetadataExtractorService();
         _presetService = new PresetService();
+        _sessionManager = new SessionManager(_fileSystemService);
+        _exportService = new ExportService(_fileSystemService);
 
         CanUndo = _undoManager.CanUndo();
     }
@@ -94,10 +101,53 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SaveSessionAsync()
+    private async Task SaveSessionCommand()
     {
-        StatusText = "Saving session...";
+        StatusText = "Save Session command not implemented (dialogs require Avalonia UI)";
         await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task LoadSessionCommand()
+    {
+        StatusText = "Load Session command not implemented (dialogs require Avalonia UI)";
+        await Task.CompletedTask;
+    }
+
+    private SessionData CreateSessionData()
+    {
+        return new SessionData
+        {
+            DirectoryPath = _currentDirectory,
+            Files = FileEntries.Select(f => new FileEntryDto
+            {
+                OriginalPath = f.FileEntry.OriginalPath,
+                OriginalName = f.FileEntry.OriginalName,
+                Directory = f.FileEntry.Directory,
+                Extension = f.FileEntry.Extension,
+                Size = f.FileEntry.Size,
+                LastModified = f.FileEntry.LastModified,
+                RelativePath = f.FileEntry.RelativePath,
+                ProposedName = f.FileEntry.ProposedName,
+                IsSelected = f.FileEntry.IsSelected
+            }).ToList(),
+            Rules = _ruleEngine.Rules.Select(r => r.ToConfig()).ToList(),
+            ShowToolbar = ShowToolbar,
+            ShowStatusBar = ShowStatusBar,
+            IsFullScreen = IsFullScreen
+        };
+    }
+
+    private IRule? CreateRuleFromConfig(RuleConfig config)
+    {
+        return config.RuleType switch
+        {
+            nameof(FindAndReplaceRule) => new FindAndReplaceRule(),
+            nameof(CaseTransformationRule) => new CaseTransformationRule(),
+            nameof(EnumerationRule) => new EnumerationRule(),
+            nameof(RegexRule) => new RegexRule(),
+            _ => null
+        };
     }
 
     [RelayCommand]
@@ -151,21 +201,21 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleToolbar()
+    private void ToggleToolbarCommand()
     {
         ShowToolbar = !ShowToolbar;
         StatusText = ShowToolbar ? "Toolbar shown" : "Toolbar hidden";
     }
 
     [RelayCommand]
-    private void ToggleStatusBar()
+    private void ToggleStatusBarCommand()
     {
         ShowStatusBar = !ShowStatusBar;
         StatusText = ShowStatusBar ? "Status bar shown" : "Status bar hidden";
     }
 
     [RelayCommand]
-    private void ToggleFullScreen()
+    private void ToggleFullScreenCommand()
     {
         IsFullScreen = !IsFullScreen;
         StatusText = IsFullScreen ? "Full screen mode enabled" : "Full screen mode disabled";
@@ -275,19 +325,62 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task GenerateTextListingAsync()
+    private async Task ExportChangeLog()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Change Log",
+            Filters = new List<FileDialogFilter>
+            {
+                new FileDialogFilter { Name = "Text Files", Extensions = { "txt" } }
+            },
+            DefaultExtension = "txt"
+        };
+
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var result = await dialog.ShowAsync(lifetime!.MainWindow!);
+        if (result != null)
+        {
+            var files = FileEntries.Select(f => f.FileEntry).ToList();
+            await _exportService.ExportAsync(files, result, ExportService.ExportFormat.ChangeLog);
+            StatusText = $"Change log exported to {result}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportFileListAsync()
     {
         if (string.IsNullOrEmpty(_currentDirectory) || !FileEntries.Any())
             return;
 
-        var content = _fileSystemService.GenerateTextListing(
-            FileEntries.Select(f => f.FileEntry).ToList(),
-            TextListingFormat.FilenamesOnly);
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export File List",
+            Filters = new List<FileDialogFilter>
+            {
+                new FileDialogFilter { Name = "JSON Files", Extensions = { "json" } },
+                new FileDialogFilter { Name = "CSV Files", Extensions = { "csv" } },
+                new FileDialogFilter { Name = "Text Files", Extensions = { "txt" } }
+            },
+            DefaultExtension = "txt"
+        };
 
-        var tempPath = Path.Combine(Path.GetTempPath(), "openrename_listing.txt");
-        await _fileSystemService.SaveTextListingAsync(tempPath, content);
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var result = await dialog.ShowAsync(lifetime!.MainWindow!);
+        if (result != null)
+        {
+            var files = FileEntries.Select(f => f.FileEntry).ToList();
+            var ext = Path.GetExtension(result).ToLowerInvariant();
+            var format = ext switch
+            {
+                ".json" => ExportService.ExportFormat.Json,
+                ".csv" => ExportService.ExportFormat.Csv,
+                _ => ExportService.ExportFormat.Text
+            };
 
-        StatusText = $"Text listing saved to: {tempPath}";
+            await _exportService.ExportAsync(files, result, format);
+            StatusText = $"File list exported to {result}";
+        }
     }
 
     [RelayCommand]
