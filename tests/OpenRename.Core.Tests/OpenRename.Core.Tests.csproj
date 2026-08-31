@@ -24,4 +24,16 @@
     <ProjectReference Include="..\..\src\OpenRename.Core\OpenRename.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Dialogs" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Controls.Dialogs" Version="12.1.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenRename.App\OpenRename.App.csproj" />
+  </ItemGroup>
 </Project>
