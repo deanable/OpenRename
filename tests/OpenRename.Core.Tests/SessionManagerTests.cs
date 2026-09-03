@@ -21,13 +21,13 @@ public class SessionManagerTests
 
         var testSession = new SessionData
         {
-            DirectoryPath = "C:\Test\Directory",
+            DirectoryPath = @"C:\Test\Directory",
             Files = new List<FileEntryDto> {
                 new FileEntryDto
                 {
-                    OriginalPath = "C:\Test\Directory\file1.txt",
+                    OriginalPath = @"C:\Test\Directory\file1.txt",
                     OriginalName = "file1.txt",
-                    Directory = "C:\Test\Directory",
+                    Directory = @"C:\Test\Directory",
                     Extension = ".txt",
                     Size = 1024,
                     LastModified = DateTime.Now.AddDays(-1),
@@ -81,8 +81,11 @@ public class SessionManagerTests
         var sessionManager = new SessionManager(fileSystemServiceMock.Object);
 
         // Create test session directory
-        var sessionDir = Path.Combine(Path.GetTempPath(), "OpenRenameTests");
+        var sessionDir = Path.Combine(Path.GetTempPath(), "OpenRenameTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(sessionDir);
+
+        // Point the session manager at the test directory
+        sessionManager = new SessionManager(fileSystemServiceMock.Object, sessionDir);
 
         // Create 15 test session files
         for (int i = 0; i < 15; i++)

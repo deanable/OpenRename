@@ -21,6 +21,8 @@ public class MenuBarTests
         // Load MainWindow
         var window = new MainWindow();
         window.ApplyTemplate();
+        window.Measure(Size.Infinity);
+        window.Arrange(new Rect(window.DesiredSize));
 
         // Find MenuBar in visual tree
         var menuBar = window.GetVisualDescendants()

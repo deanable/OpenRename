@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json.Serialization;
 
 namespace OpenRename.Core.Models;
 
@@ -29,6 +30,18 @@ public class FileEntry
             Size = info.Length;
             LastModified = info.LastWriteTime;
         }
+    }
+
+    [JsonConstructor]
+    public FileEntry(string id, string originalName, string originalPath, string directory, string extension, long size, DateTime lastModified)
+    {
+        Id = id;
+        OriginalName = originalName;
+        OriginalPath = originalPath;
+        Directory = directory;
+        Extension = extension;
+        Size = size;
+        LastModified = lastModified;
     }
 
     public string GetFullPath(string? directory = null)

@@ -11,6 +11,7 @@ namespace OpenRename.Core.Engine;
 public class UndoManager
 {
     private readonly Stack<UndoRecord> _undoStack = new();
+    private readonly Stack<UndoRecord> _redoStack = new();
     private readonly string _backupDirectory;
 
     public int MaxHistory { get; set; } = 100;
@@ -27,7 +28,8 @@ public class UndoManager
     public void Push(UndoRecord record)
     {
         _undoStack.Push(record);
-        
+        _redoStack.Clear();
+
         // Trim stack if too large
         while (_undoStack.Count > MaxHistory)
         {
@@ -55,7 +57,8 @@ public class UndoManager
             return null;
 
         var record = _undoStack.Pop();
-        
+        _redoStack.Push(record);
+
         // Reverse the renames
         foreach (var entry in record.Entries.AsEnumerable().Reverse())
         {
@@ -64,6 +67,34 @@ public class UndoManager
                 if (File.Exists(entry.RenamedPath))
                 {
                     File.Move(entry.RenamedPath, entry.OriginalPath);
+                }
+            }
+            catch
+            {
+                // Log error but continue
+            }
+        }
+
+        return record;
+    }
+
+    public bool CanRedo() => _redoStack.Count > 0;
+
+    public async Task<UndoRecord?> RedoAsync()
+    {
+        if (_redoStack.Count == 0)
+            return null;
+
+        var record = _redoStack.Pop();
+
+        // Re-apply the renames in the original order
+        foreach (var entry in record.Entries)
+        {
+            try
+            {
+                if (File.Exists(entry.OriginalPath))
+                {
+                    File.Move(entry.OriginalPath, entry.RenamedPath);
                 }
             }
             catch

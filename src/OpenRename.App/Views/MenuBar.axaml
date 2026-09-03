@@ -3,14 +3,21 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="using:Avalonia.Controls"
+             xmlns:vm="using:OpenRename.App.ViewModels"
              mc:Ignorable="d"
+             x:Class="OpenRename.App.Views.MenuBar"
+             x:DataType="vm:MainViewModel"
              d:DesignWidth="800" d:DesignHeight="25">
   <controls:Menu>
     <controls:MenuItem Header="_File">
-      <controls:MenuItem Header="_New" Command="{Binding NewCommand}" />
-      <controls:MenuItem Header="_Open" Command="{Binding OpenCommand}" />
-      <controls:MenuItem Header="Export _Change Log..." Command="{Binding ExportChangeLog}" />
-      <controls:MenuItem Header="Export _File List..." Command="{Binding ExportFileListAsync}" />
+      <controls:MenuItem Header="_New" Command="{Binding NewSessionCommand}" />
+      <controls:MenuItem Header="_Open" Command="{Binding OpenFolderCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="Save _Session..." Command="{Binding SaveSessionCommand}" />
+      <controls:MenuItem Header="_Load Session..." Command="{Binding LoadSessionCommand}" />
+      <controls:Separator />
+      <controls:MenuItem Header="Export _Change Log..." Command="{Binding ExportChangeLogCommand}" />
+      <controls:MenuItem Header="Export _File List..." Command="{Binding ExportFileListCommand}" />
       <controls:Separator />
       <controls:MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
     </controls:MenuItem>
@@ -27,10 +34,10 @@
     </controls:MenuItem>
 
     <controls:MenuItem Header="_View">
-      <controls:MenuItem Header="_Toolbar" IsCheckable="True" Command="{Binding ToggleToolbarCommand}" />
-      <controls:MenuItem Header="_Status Bar" IsCheckable="True" Command="{Binding ToggleStatusBarCommand}" />
+      <controls:MenuItem Header="_Toolbar" ToggleType="CheckBox" Command="{Binding ToggleToolbarCommand}" />
+      <controls:MenuItem Header="_Status Bar" ToggleType="CheckBox" Command="{Binding ToggleStatusBarCommand}" />
       <controls:Separator />
-      <controls:MenuItem Header="_Full Screen" IsCheckable="True" Command="{Binding ToggleFullScreenCommand}" />
+      <controls:MenuItem Header="_Full Screen" ToggleType="CheckBox" Command="{Binding ToggleFullScreenCommand}" />
     </controls:MenuItem>
 
     <controls:MenuItem Header="_Action">

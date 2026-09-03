@@ -12,9 +12,30 @@ public class RegexRule : IRule
     public bool IsEnabled { get; set; } = true;
     public int Order { get; set; }
 
-    public string Pattern { get; set; } = string.Empty;
+    private string _pattern = string.Empty;
+    private bool _ignoreCase;
+
+    public string Pattern
+    {
+        get => _pattern;
+        set
+        {
+            _pattern = value;
+            InvalidateCache();
+        }
+    }
+
     public string Replacement { get; set; } = string.Empty;
-    public bool IgnoreCase { get; set; } = false;
+
+    public bool IgnoreCase
+    {
+        get => _ignoreCase;
+        set
+        {
+            _ignoreCase = value;
+            InvalidateCache();
+        }
+    }
 
     private Regex? _compiledRegex;
 

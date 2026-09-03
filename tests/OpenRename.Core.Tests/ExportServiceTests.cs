@@ -46,8 +46,8 @@ public class ExportServiceTests
     {
         var files = SampleFiles();
         var json = _exportService.ExportAsJson(files);
-        Assert.StartsWith("[");
-        Assert.EndsWith("]");
+        Assert.StartsWith("[", json);
+        Assert.EndsWith("]", json);
         // Simple deserialization check
         var deserialized = System.Text.Json.JsonSerializer.Deserialize<List<FileEntry>>(json);
         Assert.NotNull(deserialized);

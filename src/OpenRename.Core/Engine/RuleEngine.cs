@@ -49,6 +49,21 @@ public class RuleEngine
         }
     }
 
+    /// <summary>
+    /// Resets any per-batch state held by rules (e.g. enumeration counters)
+    /// so a fresh application pass is deterministic.
+    /// </summary>
+    public void ResetRuleState()
+    {
+        foreach (var rule in _rules)
+        {
+            if (rule is EnumerationRule enumeration)
+            {
+                enumeration.ResetCounter();
+            }
+        }
+    }
+
     public string ApplyRules(string input, FileEntry context)
     {
         var result = input;

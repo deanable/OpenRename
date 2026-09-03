@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,9 +14,11 @@ using OpenRename.Core.Metadata;
 using OpenRename.Core.Models;
 using OpenRename.Core.Rules;
 using OpenRename.Core.Services;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace OpenRename.App.ViewModels;
 
@@ -28,8 +33,11 @@ public partial class MainViewModel : ObservableObject
     private readonly PresetService _presetService;
     private readonly SessionManager _sessionManager;
     private readonly ExportService _exportService;
+    private readonly TextListingService _listingService;
 
     private string _currentDirectory = string.Empty;
+    private readonly List<FileEntryViewModel> _allFileEntries = new();
+    private List<FileEntryViewModel> _listingSnapshot = new();
 
     [ObservableProperty]
     private string _statusText = "Ready";
@@ -47,10 +55,13 @@ public partial class MainViewModel : ObservableObject
     private string _searchFilter = string.Empty;
 
     [ObservableProperty]
-    private bool _flattenSubdirs;
+    private bool _flattenSubdirs = true;
 
     [ObservableProperty]
     private bool _canUndo;
+
+    [ObservableProperty]
+    private bool _canRedo;
 
     [ObservableProperty]
     private ObservableCollection<FileEntryViewModel> _fileEntries = new();
@@ -78,40 +89,155 @@ public partial class MainViewModel : ObservableObject
         _presetService = new PresetService();
         _sessionManager = new SessionManager(_fileSystemService);
         _exportService = new ExportService(_fileSystemService);
+        _listingService = new TextListingService(_fileSystemService);
+        _listingService.ListingChanged += OnListingChanged;
+        Rules.CollectionChanged += OnRulesCollectionChanged;
 
         CanUndo = _undoManager.CanUndo();
+        CanRedo = _undoManager.CanRedo();
     }
 
     [RelayCommand]
     private async Task NewSessionAsync()
     {
-        StatusText = "New session initiated";
+        _currentDirectory = string.Empty;
+        _allFileEntries.Clear();
+        FileEntries.Clear();
+        _ruleEngine.ClearRules();
+        Rules.Clear();
+        _listingService.StopWatching();
+        _listingSnapshot.Clear();
+        FileInfoText = "0 files loaded";
+        StatusText = "New session started";
         await Task.CompletedTask;
     }
 
     [RelayCommand]
     private async Task OpenFolderAsync()
     {
-        // In a real app, we'd use a folder picker dialog
-        // For now, use a simple input
-        StatusText = "Selecting folder...";
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var window = lifetime!.MainWindow!;
 
-        // Placeholder - would use Avalonia folder dialog
-        await Task.CompletedTask;
+        var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Open Folder",
+            AllowMultiple = false
+        });
+
+        if (folders.Count > 0)
+        {
+            LoadDirectory(folders[0].Path.LocalPath);
+        }
     }
 
     [RelayCommand]
-    private async Task SaveSessionCommand()
+    private async Task SaveSession()
     {
-        StatusText = "Save Session command not implemented (dialogs require Avalonia UI)";
-        await Task.CompletedTask;
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var window = lifetime!.MainWindow!;
+
+        var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save Session",
+            SuggestedFileName = "session",
+            DefaultExtension = "json",
+            FileTypeChoices = new[]
+            {
+                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } }
+            }
+        });
+
+        if (file != null)
+        {
+            await SaveSessionToFileAsync(file.Path.LocalPath);
+            StatusText = $"Session saved to {file.Path.LocalPath}";
+        }
+    }
+
+    /// <summary>Saves the current session (files, rules, UI flags) to a specific file path.</summary>
+    public async Task SaveSessionToFileAsync(string path)
+    {
+        await _sessionManager.SaveSessionAsync(CreateSessionData(), path);
+    }
+
+    /// <summary>Loads a session from a specific file path; returns false if the file is missing or invalid.</summary>
+    public async Task<bool> LoadSessionFromFileAsync(string path)
+    {
+        var data = await _sessionManager.LoadSessionAsync(path);
+        if (data == null)
+            return false;
+
+        ApplySession(data);
+        return true;
     }
 
     [RelayCommand]
-    private async Task LoadSessionCommand()
+    private async Task LoadSession()
     {
-        StatusText = "Load Session command not implemented (dialogs require Avalonia UI)";
-        await Task.CompletedTask;
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var window = lifetime!.MainWindow!;
+
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Load Session",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } }
+            }
+        });
+
+        if (files.Count > 0)
+        {
+            var loaded = await LoadSessionFromFileAsync(files[0].Path.LocalPath);
+            StatusText = loaded
+                ? $"Session loaded from {files[0].Path.LocalPath}"
+                : "Failed to load session";
+        }
+    }
+
+    private void ApplySession(SessionData data)
+    {
+        _currentDirectory = data.DirectoryPath;
+
+        _allFileEntries.Clear();
+        foreach (var dto in data.Files)
+        {
+            var entry = new FileEntry(
+                Guid.NewGuid().ToString(),
+                dto.OriginalName,
+                dto.OriginalPath,
+                dto.Directory,
+                dto.Extension,
+                dto.Size,
+                dto.LastModified)
+            {
+                ProposedName = dto.ProposedName,
+                RelativePath = dto.RelativePath,
+                IsSelected = dto.IsSelected
+            };
+            _allFileEntries.Add(new FileEntryViewModel(entry));
+        }
+        ApplySearchFilter();
+
+        _ruleEngine.ClearRules();
+        Rules.Clear();
+        foreach (var config in data.Rules.OrderBy(r => r.Order))
+        {
+            var rule = CreateRuleFromConfig(config);
+            if (rule != null)
+            {
+                rule.LoadFromConfig(config);
+                _ruleEngine.AddRule(rule);
+                Rules.Add(new RuleViewModel(rule));
+            }
+        }
+
+        ShowToolbar = data.ShowToolbar;
+        ShowStatusBar = data.ShowStatusBar;
+        IsFullScreen = data.IsFullScreen;
+
+        ApplyRulesToAll();
     }
 
     private SessionData CreateSessionData()
@@ -145,16 +271,19 @@ public partial class MainViewModel : ObservableObject
             nameof(FindAndReplaceRule) => new FindAndReplaceRule(),
             nameof(CaseTransformationRule) => new CaseTransformationRule(),
             nameof(EnumerationRule) => new EnumerationRule(),
+            nameof(TextManipulationRule) => new TextManipulationRule(),
             nameof(RegexRule) => new RegexRule(),
             _ => null
         };
     }
 
     [RelayCommand]
-    private async Task ExitAsync()
+    private void Exit()
     {
-        StatusText = "Exiting application...";
-        await Task.CompletedTask;
+        if (App.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
+        {
+            lifetime.Shutdown();
+        }
     }
 
     [RelayCommand]
@@ -172,93 +301,105 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RedoAsync()
     {
-        StatusText = "Redo action initiated";
-        await Task.CompletedTask;
+        var record = await _undoManager.RedoAsync();
+        if (record != null)
+        {
+            StatusText = $"Redone: {record.Description}";
+            CanRedo = _undoManager.CanRedo();
+            LoadDirectory(_currentDirectory);
+        }
     }
 
     [RelayCommand]
-    private void CutAsync()
+    private void Cut()
     {
         StatusText = "Cut action initiated";
     }
 
     [RelayCommand]
-    private void CopyAsync()
+    private void Copy()
     {
         StatusText = "Copy action initiated";
     }
 
     [RelayCommand]
-    private void PasteAsync()
+    private void Paste()
     {
         StatusText = "Paste action initiated";
     }
 
     [RelayCommand]
-    private void SelectAllAsync()
+    private void SelectAll()
     {
         StatusText = "Select all action initiated";
     }
 
     [RelayCommand]
-    private void ToggleToolbarCommand()
+    private void ToggleToolbar()
     {
         ShowToolbar = !ShowToolbar;
         StatusText = ShowToolbar ? "Toolbar shown" : "Toolbar hidden";
     }
 
     [RelayCommand]
-    private void ToggleStatusBarCommand()
+    private void ToggleStatusBar()
     {
         ShowStatusBar = !ShowStatusBar;
         StatusText = ShowStatusBar ? "Status bar shown" : "Status bar hidden";
     }
 
     [RelayCommand]
-    private void ToggleFullScreenCommand()
+    private void ToggleFullScreen()
     {
         IsFullScreen = !IsFullScreen;
         StatusText = IsFullScreen ? "Full screen mode enabled" : "Full screen mode disabled";
     }
 
     [RelayCommand]
-    private void PreviewChangesAsync()
+    private void PreviewChanges()
     {
-        StatusText = "Preview changes initiated";
+        var changed = _allFileEntries.Count(f => f.HasChanges);
+        StatusText = changed == 0
+            ? "No changes to preview"
+            : $"{changed} of {_allFileEntries.Count} files will be renamed";
     }
 
     [RelayCommand]
     private void ResetPreview()
     {
+        foreach (var file in _allFileEntries)
+        {
+            file.ProposedName = file.OriginalName;
+        }
         StatusText = "Preview reset";
     }
 
     [RelayCommand]
-    private void ShowOptions()
+    private void Options()
     {
         StatusText = "Options dialog shown";
     }
 
     [RelayCommand]
-    private void ShowPreferences()
+    private void Preferences()
     {
         StatusText = "Preferences dialog shown";
     }
 
     [RelayCommand]
-    private void ShowExtensions()
+    private void Extensions()
     {
         StatusText = "Extensions dialog shown";
     }
 
     [RelayCommand]
-    private void ShowDocumentation()
+    private void Documentation()
     {
         StatusText = "Documentation opened";
     }
 
     [RelayCommand]
-    private void ShowAbout()
+    private void About()
     {
         StatusText = "About dialog shown";
     }
@@ -275,35 +416,94 @@ public partial class MainViewModel : ObservableObject
         _currentDirectory = path;
         var files = _fileSystemService.LoadDirectory(
             path,
-            recursive: true,
+            recursive: FlattenSubdirs,
             extensionFilter: ExtensionFilter);
 
-        FileEntries.Clear();
+        _allFileEntries.Clear();
         foreach (var file in files)
         {
-            FileEntries.Add(new FileEntryViewModel(file));
+            _allFileEntries.Add(new FileEntryViewModel(file));
+        }
+        ApplySearchFilter();
+
+        StatusText = $"Loaded {_allFileEntries.Count} files from {Path.GetFileName(path)}";
+
+        ApplyRulesToAll();
+    }
+
+    private void ApplySearchFilter()
+    {
+        FileEntries.Clear();
+        IEnumerable<FileEntryViewModel> visible = _allFileEntries;
+        if (!string.IsNullOrWhiteSpace(SearchFilter))
+        {
+            visible = _allFileEntries.Where(f =>
+                f.OriginalName.Contains(SearchFilter, StringComparison.OrdinalIgnoreCase) ||
+                f.ProposedName.Contains(SearchFilter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var file in visible)
+        {
+            FileEntries.Add(file);
         }
 
         FileInfoText = $"{FileEntries.Count} files loaded";
-        StatusText = $"Loaded {FileEntries.Count} files from {Path.GetFileName(path)}";
+    }
 
-        ApplyRulesToAll();
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName is nameof(ExtensionFilter) or nameof(FlattenSubdirs))
+        {
+            if (!string.IsNullOrEmpty(_currentDirectory))
+            {
+                LoadDirectory(_currentDirectory);
+            }
+        }
+        else if (e.PropertyName == nameof(SearchFilter))
+        {
+            ApplySearchFilter();
+        }
     }
 
     [RelayCommand]
     private void ApplyRules()
     {
         ApplyRulesToAll();
-        StatusText = $"Applied {Rules.Count} rules to {FileEntries.Count} files";
+        StatusText = $"Applied {Rules.Count} rules to {_allFileEntries.Count} files";
     }
 
     private void ApplyRulesToAll()
     {
-        foreach (var file in FileEntries)
+        _ruleEngine.ResetRuleState();
+
+        foreach (var file in _allFileEntries)
         {
             file.ProposedName = _ruleEngine.ApplyRules(file.OriginalName, file.FileEntry);
             file.UpdateStatus(_collisionDetector.DetectCollisions(new List<FileEntry> { file.FileEntry }));
         }
+    }
+
+    private void OnRulesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems != null)
+        {
+            foreach (RuleViewModel rule in e.NewItems)
+                rule.PropertyChanged += OnRulePropertyChanged;
+        }
+
+        if (e.OldItems != null)
+        {
+            foreach (RuleViewModel rule in e.OldItems)
+                rule.PropertyChanged -= OnRulePropertyChanged;
+        }
+    }
+
+    private void OnRulePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Live preview: any rule edit re-applies the chain to every file.
+        ApplyRulesToAll();
     }
 
     [RelayCommand]
@@ -322,28 +522,113 @@ public partial class MainViewModel : ObservableObject
 
         StatusText = $"{(IsDryRun ? "Dry run" : "Rename")} complete: {results.Count - errors - warnings} OK, {warnings} warnings, {errors} errors";
         CanUndo = _undoManager.CanUndo();
+        CanRedo = _undoManager.CanRedo();
+    }
+
+    [RelayCommand]
+    private async Task GenerateTextListingAsync()
+    {
+        if (!_allFileEntries.Any())
+        {
+            StatusText = "No files to generate listing";
+            return;
+        }
+
+        // Snapshot the current full file list; lines in the listing correspond
+        // 1:1 (by position) to this snapshot for re-import.
+        _listingSnapshot = new List<FileEntryViewModel>(_allFileEntries);
+
+        var path = await _listingService.CreateListingAsync(
+            _listingSnapshot.Select(f => f.FileEntry).ToList(),
+            _currentDirectory);
+
+        StatusText = $"Listing saved to {path} - opening in external editor...";
+
+        // Open the listing in the default editor for .txt files.
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Listing saved to {path} but could not open editor: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ReimportListingAsync()
+    {
+        await ReimportListingInternalAsync(showStatus: true);
+    }
+
+    private void OnListingChanged(object? sender, EventArgs e)
+    {
+        // Watcher events arrive on a thread-pool thread; marshal to the UI thread.
+        Dispatcher.UIThread.Post(() => _ = ReimportListingInternalAsync(showStatus: true));
+    }
+
+    private async Task ReimportListingInternalAsync(bool showStatus)
+    {
+        if (!_listingService.IsActive || _listingSnapshot.Count == 0)
+        {
+            if (showStatus)
+                StatusText = "No active text listing to import";
+            return;
+        }
+
+        var lines = await _listingService.ReadLinesAsync();
+        if (lines.Count == 0)
+        {
+            if (showStatus)
+                StatusText = "Listing is empty - nothing to import";
+            return;
+        }
+
+        // Position-based mapping: line i becomes the proposed name of file i.
+        var count = Math.Min(lines.Count, _listingSnapshot.Count);
+        for (var i = 0; i < count; i++)
+        {
+            _listingSnapshot[i].ProposedName = lines[i];
+        }
+
+        foreach (var file in _allFileEntries)
+        {
+            file.UpdateStatus(_collisionDetector.DetectCollisions(new List<FileEntry> { file.FileEntry }));
+        }
+        ApplySearchFilter();
+
+        var delta = lines.Count - _listingSnapshot.Count;
+        StatusText = delta switch
+        {
+            0 => $"Re-imported {count} names from editor",
+            > 0 => $"Re-imported {count} names ({delta} extra line(s) ignored)",
+            _ => $"Re-imported {count} names ({-delta} file(s) left unchanged)"
+        };
     }
 
     [RelayCommand]
     private async Task ExportChangeLog()
     {
-        var dialog = new SaveFileDialog
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var window = lifetime!.MainWindow!;
+
+        var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export Change Log",
-            Filters = new List<FileDialogFilter>
+            SuggestedFileName = "changelog",
+            DefaultExtension = "txt",
+            FileTypeChoices = new[]
             {
-                new FileDialogFilter { Name = "Text Files", Extensions = { "txt" } }
-            },
-            DefaultExtension = "txt"
-        };
+                new FilePickerFileType("Text Files") { Patterns = new[] { "*.txt" } }
+            }
+        });
 
-        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
-        var result = await dialog.ShowAsync(lifetime!.MainWindow!);
-        if (result != null)
+        if (file != null)
         {
             var files = FileEntries.Select(f => f.FileEntry).ToList();
-            await _exportService.ExportAsync(files, result, ExportService.ExportFormat.ChangeLog);
-            StatusText = $"Change log exported to {result}";
+            var path = file.Path.LocalPath;
+            await _exportService.ExportAsync(files, path, ExportService.ExportFormat.ChangeLog);
+            StatusText = $"Change log exported to {path}";
         }
     }
 
@@ -353,24 +638,27 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrEmpty(_currentDirectory) || !FileEntries.Any())
             return;
 
-        var dialog = new SaveFileDialog
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
+        var window = lifetime!.MainWindow!;
+
+        var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export File List",
-            Filters = new List<FileDialogFilter>
+            SuggestedFileName = "filelist",
+            DefaultExtension = "txt",
+            FileTypeChoices = new[]
             {
-                new FileDialogFilter { Name = "JSON Files", Extensions = { "json" } },
-                new FileDialogFilter { Name = "CSV Files", Extensions = { "csv" } },
-                new FileDialogFilter { Name = "Text Files", Extensions = { "txt" } }
-            },
-            DefaultExtension = "txt"
-        };
+                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
+                new FilePickerFileType("CSV Files") { Patterns = new[] { "*.csv" } },
+                new FilePickerFileType("Text Files") { Patterns = new[] { "*.txt" } }
+            }
+        });
 
-        var lifetime = (IClassicDesktopStyleApplicationLifetime)App.Current!.ApplicationLifetime!;
-        var result = await dialog.ShowAsync(lifetime!.MainWindow!);
-        if (result != null)
+        if (file != null)
         {
             var files = FileEntries.Select(f => f.FileEntry).ToList();
-            var ext = Path.GetExtension(result).ToLowerInvariant();
+            var path = file.Path.LocalPath;
+            var ext = Path.GetExtension(path).ToLowerInvariant();
             var format = ext switch
             {
                 ".json" => ExportService.ExportFormat.Json,
@@ -378,15 +666,20 @@ public partial class MainViewModel : ObservableObject
                 _ => ExportService.ExportFormat.Text
             };
 
-            await _exportService.ExportAsync(files, result, format);
-            StatusText = $"File list exported to {result}";
+            await _exportService.ExportAsync(files, path, format);
+            StatusText = $"File list exported to {path}";
         }
     }
 
     [RelayCommand]
     private void AddRule()
     {
-        var rule = new FindAndReplaceRule();
+        AddRule(new FindAndReplaceRule());
+    }
+
+    /// <summary>Adds a rule of any type to the chain and refreshes the preview.</summary>
+    public void AddRule(IRule rule)
+    {
         _ruleEngine.AddRule(rule);
         Rules.Add(new RuleViewModel(rule));
         ApplyRulesToAll();
